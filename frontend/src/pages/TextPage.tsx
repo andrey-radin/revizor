@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import {
   addException, checkText, checkUrl, errDetail, exportTextCheck, uploadFile,
@@ -28,27 +29,36 @@ export default function TextPage() {
   const [result, setResult] = useState<Result | null>(null);
   const [busy, setBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const abortRef = useRef<AbortController | null>(null);
 
   async function run(file?: File) {
     const value = mode === "url" ? url.trim() : text.trim();
     if (busy || (mode === "file" ? !file : !value)) return;
+    const controller = new AbortController();
+    abortRef.current = controller;
     setBusy(true);
     setResult(null);
     try {
-      const response = file ? await uploadFile(file) : mode === "url"
-        ? await checkUrl(value.includes("://") ? value : `https://${value}`) : await checkText(value);
+      const response = file
+        ? await uploadFile(file, controller.signal)
+        : mode === "url"
+          ? await checkUrl(value.includes("://") ? value : `https://${value}`, controller.signal)
+          : await checkText(value, controller.signal);
       const source = response.source_url || file?.name || (mode === "url" ? value : "Введённый текст");
       setResult({ ...response, source, mode });
     } catch (error) {
-      toast.error(errDetail(error, "Не удалось выполнить проверку. Попробуйте ещё раз."));
+      if (!controller.signal.aborted) {
+        toast.error(errDetail(error, "Не удалось выполнить проверку. Попробуйте ещё раз."));
+      }
     } finally {
+      if (abortRef.current === controller) abortRef.current = null;
       setBusy(false);
     }
   }
 
   return (
-    <div className="mx-auto min-w-0 max-w-4xl text-base">
-      <CheckModes mode={mode} url={url} />
+    <div className="min-w-0 text-base">
+      <CheckModes mode={mode} url={url} title="Проверка текста" />
       {mode === "file" ? (
         <div className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-dashed p-5">
           <div>
@@ -61,7 +71,10 @@ export default function TextPage() {
               e.target.value = "";
               if (file) void run(file);
             }} />
-          <Button disabled={busy} aria-describedby="file-hint" onClick={() => fileRef.current?.click()}>Выбрать файл</Button>
+          <div className="flex flex-wrap gap-2">
+            <Button disabled={busy} aria-describedby="file-hint" onClick={() => fileRef.current?.click()}>Выбрать файл</Button>
+            {busy && <Button type="button" variant="outline" onClick={() => abortRef.current?.abort()}>Отменить</Button>}
+          </div>
         </div>
       ) : (
         <form className="grid gap-x-3 gap-y-2 sm:grid-cols-[minmax(0,1fr)_auto]" onSubmit={(event) => { event.preventDefault(); void run(); }}>
@@ -78,13 +91,18 @@ export default function TextPage() {
           ) : (
             <>
               <label htmlFor="check-text" className="col-span-full font-medium">Текст для проверки</label>
-              <Textarea id="check-text" required value={text} onChange={(e) => setText(e.target.value)}
+              <Textarea id="check-text" required value={text} disabled={busy}
+                onChange={(e) => setText(e.target.value)}
                 placeholder="Введите или вставьте текст" className="col-span-full min-h-48 resize-y p-4 leading-relaxed md:text-base" />
             </>
           )}
-          <Button type="submit" size="lg" className="sm:justify-self-start" disabled={busy || !(mode === "url" ? url : text).trim()}>
-            {mode === "url" ? "Проверить страницу" : "Проверить текст"}
-          </Button>
+          <div className="flex flex-wrap gap-2 sm:justify-self-start">
+            <Button type="submit" size="lg" disabled={busy || !(mode === "url" ? url : text).trim()}>
+              {busy && <Loader2 className="animate-spin" aria-hidden="true" />}
+              {busy ? "Проверяем…" : mode === "url" ? "Проверить страницу" : "Проверить текст"}
+            </Button>
+            {busy && <Button type="button" size="lg" variant="outline" onClick={() => abortRef.current?.abort()}>Отменить</Button>}
+          </div>
         </form>
       )}
       <div role="status" className={busy ? "mt-4 text-muted-foreground" : "sr-only"}>
@@ -235,7 +253,7 @@ function WordDetails({ finding }: { finding: TextFinding }) {
       {finding.normal_form !== finding.word.toLowerCase() && <p className="text-sm text-muted-foreground">Начальная форма — {finding.normal_form}</p>}
       {replacement && <p>{isPossibleName(finding.violation_type) ? "Если это не имя или название, возможна замена" : "Возможная замена"} — <strong>{replacement}</strong></p>}
       <blockquote className="border-l-2 pl-3">«{finding.context}»</blockquote>
-      <p className="text-sm text-muted-foreground">Уверенность сервиса — {Math.round(finding.confidence * 100)}%</p>
+      <p className="text-sm text-muted-foreground">Уверенность — {Math.round(finding.confidence * 100)}%</p>
       {finding.norm_ref && <div>
         <p className="mb-1 text-sm text-muted-foreground">Связанные нормы закона</p>
         <LawChips normRef={finding.norm_ref} />

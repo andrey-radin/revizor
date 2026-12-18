@@ -13,6 +13,7 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import select
 
 from app.analysis.lexicon import Lexicon, load_lexicon
+from app.audit.runner import run_site_audit
 from app.config import settings
 from app.db import SessionLocal, init_db
 from app.jobs import claim_next, enqueue, finish_job
@@ -107,6 +108,11 @@ async def _dispatch(job: Job, lexicon: Lexicon) -> str:
             return "failed"
         status = await run_site_scan(scan_id, job.id, lexicon)
         return status
+    if job.type == "site_audit":
+        audit_id = job.payload.get("audit_id")
+        if not audit_id:
+            return "failed"
+        return await run_site_audit(audit_id, lexicon)
     logger.error("unknown job type: %s", job.type)
     return "failed"
 

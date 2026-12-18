@@ -2,6 +2,8 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Toaster } from "@/components/ui/sonner";
 import AppShell from "@/components/AppShell";
+import AuditDetailPage from "@/pages/AuditDetailPage";
+import AuditPage from "@/pages/AuditPage";
 import DashboardPage from "@/pages/DashboardPage";
 import ScanPage from "@/pages/ScanPage";
 import TextPage from "@/pages/TextPage";
@@ -18,6 +20,8 @@ export default function App() {
             <Route index element={<DashboardPage />} />
             <Route path="scan/:id" element={<ScanPage />} />
             <Route path="scan" element={<Navigate to="/" replace />} />
+            <Route path="audit" element={<AuditPage />} />
+            <Route path="audit/:id" element={<AuditDetailPage />} />
             <Route path="text" element={<TextPage />} />
             <Route path="dictionaries" element={<DictionariesPage />} />
             <Route path="exceptions" element={<ExceptionsPage />} />

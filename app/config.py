@@ -13,7 +13,7 @@ class Settings(BaseSettings):
     )
 
     # Локальная SQLite — ноль внешних сервисов
-    database_url: str = f"sqlite+aiosqlite:///{DATA_DIR / 'lingua.db'}"
+    database_url: str = f"sqlite+aiosqlite:///{DATA_DIR / 'revizor.db'}"
 
     # Безопасность: инструмент локальный, auth отсутствует по дизайну.
     # Не выставляйте порт наружу — API не имеет аутентификации.
@@ -25,6 +25,12 @@ class Settings(BaseSettings):
     max_depth_limit: int = 5
     max_pages_limit: int = 500
     max_file_size_mb: int = 20
+
+    # Аудит сайта: сколько страниц обходить для статических проверок
+    audit_max_pages: int = 10
+    audit_render_mode: str = "standard"  # fast | standard | full
+    # Скриншоты состояний согласия (не в БД: PNG на диске)
+    audit_shots_dir: Path = DATA_DIR / "audit-shots"
 
     # Скрапер
     fetch_timeout_s: float = 30.0

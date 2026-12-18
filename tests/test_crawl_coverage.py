@@ -112,6 +112,7 @@ async def test_mixed_results_and_location(site):
     assert page.links_count == 5 and page.elapsed_ms >= 0
     async with SessionLocal() as db:
         assert await db.scalar(select(Violation.location).where(Violation.word == 'great')) == 'footer'
+        assert await db.scalar(select(Violation.check_id).where(Violation.word == 'great')) == 'lang/state-language'
 
 
 @pytest.mark.parametrize('response', [dict(text=''), dict(ok=False, status_code=503)])

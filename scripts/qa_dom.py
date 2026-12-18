@@ -1,4 +1,4 @@
-"""DOM-уровневый QA lingua-checker: layout, overflow, элементы, состояния."""
+"""DOM-уровневый QA «Ревизор»: layout, overflow, элементы, состояния."""
 import asyncio
 import json
 

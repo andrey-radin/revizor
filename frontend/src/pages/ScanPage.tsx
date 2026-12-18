@@ -3,6 +3,9 @@ import { useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -145,19 +148,32 @@ function Report({ id }: { id: string }) {
           {ACTIVE_STATUSES.includes(status) && (
             <Button variant="outline" disabled={busy || !live || status.endsWith("_requested")} onClick={() => act(() => stopScan(id))}>Остановить</Button>
           )}
-          {!!results?.grouped.length && (
-            <>
-              <Button asChild><a href={exportScanUrl(id, "xlsx")}>Скачать XLSX</a></Button>
-              <Button variant="outline" asChild><a href={exportScanUrl(id, "pdf")}>Скачать PDF</a></Button>
-            </>
-          )}
           {!ACTIVE_STATUSES.includes(status) && <RepeatScan scan={scan} />}
           {status !== "failed" && !ACTIVE_STATUSES.includes(status) && <Comparison scan={scan} />}
-          <Button variant="ghost" disabled={busy} onClick={() => {
-            if (confirm(`Удалить проверку ${scan.url} и все её результаты? Восстановить их не получится.`)) {
-              void act(() => deleteScan(id), true);
-            }
-          }}>Удалить проверку</Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline" disabled={busy}>Ещё</Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuGroup>
+                {!!results?.grouped.length && (
+                  <>
+                    <DropdownMenuItem asChild>
+                      <a href={exportScanUrl(id, "xlsx")}>Скачать XLSX</a>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem asChild>
+                      <a href={exportScanUrl(id, "pdf")}>Скачать PDF</a>
+                    </DropdownMenuItem>
+                  </>
+                )}
+                <DropdownMenuItem className="text-bad" onSelect={() => {
+                  if (confirm(`Удалить проверку ${scan.url} и все её результаты? Восстановить их не получится.`)) {
+                    void act(() => deleteScan(id), true);
+                  }
+                }}>Удалить проверку</DropdownMenuItem>
+              </DropdownMenuGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </header>
 
@@ -288,7 +304,7 @@ function Words({ grouped, examples }: { grouped: ScanGroupedItem[]; examples: Vi
           <Button variant="outline" onClick={() => setMinConf("all")}>Показать все слова</Button>
         </Card>
       ) : (
-        <div className="grid min-w-0 grid-cols-1 items-start gap-4 md:grid-cols-[minmax(14rem,32%)_minmax(0,1fr)]">
+        <div className="grid min-w-0 grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(14rem,32%)_minmax(0,1fr)]">
           <Card className="gap-0 overflow-hidden p-0">
             <div className="flex justify-between border-b bg-muted/40 px-4 py-3 text-sm text-muted-foreground">
               <span>Слово</span><span>Совпадений</span>
@@ -350,7 +366,7 @@ function WordDetails({ item, examples }: { item: ScanGroupedItem; examples: Viol
     <Card className="min-w-0 gap-4 p-4 sm:p-5">
       <div className="space-y-2">
         <div className="flex flex-wrap items-center gap-2">
-          <h3 className="text-xl font-semibold">{item.word}</h3>
+          <h3 className="text-lg font-semibold">{item.word}</h3>
           <SeverityBadge type={item.violation_type} className="text-sm" />
         </div>
         {item.normal_form !== item.word.toLowerCase() && <p className="text-sm text-muted-foreground">Начальная форма: {item.normal_form}</p>}

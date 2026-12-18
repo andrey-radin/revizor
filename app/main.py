@@ -1,4 +1,4 @@
-"""FastAPI-приложение lingua-checker."""
+"""FastAPI-приложение «Ревизор»."""
 import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -8,7 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from app.api import dictionaries, health, references, scans, texts
+from app.api import audits, dictionaries, health, references, scans, texts
 from app.config import settings
 from app.db import init_db
 
@@ -22,11 +22,11 @@ logger = logging.getLogger(__name__)
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await init_db()
-    logger.info("lingua-checker API started")
+    logger.info("revizor API started")
     yield
 
 
-app = FastAPI(title="LinguaChecker API", version="0.1.0", lifespan=lifespan)
+app = FastAPI(title="Revizor API", version="0.4.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -37,6 +37,7 @@ app.add_middleware(
 
 app.include_router(health.router, prefix="/api/v1")
 app.include_router(scans.router, prefix="/api/v1")
+app.include_router(audits.router, prefix="/api/v1")
 app.include_router(texts.router, prefix="/api/v1")
 app.include_router(references.router, prefix="/api/v1/references")
 app.include_router(dictionaries.router, prefix="/api/v1")

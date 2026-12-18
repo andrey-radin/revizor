@@ -81,6 +81,8 @@ export default function ExceptionsPage() {
   const [items, setItems] = useState<ExceptionEntry[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [removing, setRemoving] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
+  const [limit, setLimit] = useState(50);
 
   function refresh() {
     return listExceptions().then((response) => {
@@ -95,7 +97,20 @@ export default function ExceptionsPage() {
     try {
       await deleteException(item.id);
       setItems((prev) => prev?.filter((e) => e.id !== item.id) ?? null);
-      toast.success(`«${item.word}» удалено из исключений`);
+      toast.success(`«${item.word}» удалено из исключений`, {
+        action: {
+          label: "Вернуть",
+          onClick: async () => {
+            try {
+              await addException(item.word);
+              await refresh();
+              toast.success("Исключение возвращено");
+            } catch (error) {
+              toast.error(errDetail(error, "Не удалось вернуть исключение"));
+            }
+          },
+        },
+      });
     } catch (error) {
       toast.error(errDetail(error, "Не удалось удалить исключение"));
     } finally {
@@ -125,15 +140,37 @@ export default function ExceptionsPage() {
       ) : !items.length ? (
         <p className="border-y py-8 text-center text-muted-foreground">В списке пока нет исключений.</p>
       ) : (
-        <ul className="divide-y border-y">
-          {items.map((item) => (
-            <li key={item.id} className="flex items-center justify-between gap-3 py-2">
-              <span className="font-medium [overflow-wrap:anywhere]">{item.word}</span>
-              <Button variant="ghost" className="text-bad hover:text-bad" disabled={removing !== null}
-                aria-label={`Удалить «${item.word}» из исключений`} onClick={() => remove(item)}>Удалить</Button>
-            </li>
-          ))}
-        </ul>
+        (() => {
+          const filtered = items.filter(item => item.word.toLowerCase().includes(query.trim().toLowerCase()));
+          return (
+            <>
+              <div className="mb-3 flex flex-wrap items-end gap-3">
+                <div className="grid min-w-0 flex-1 gap-1 text-sm">
+                  <label htmlFor="exception-search">Поиск по списку</label>
+                  <Input id="exception-search" type="search" placeholder="Слово или часть слова"
+                    value={query} onChange={e => { setQuery(e.target.value); setLimit(50); }} />
+                </div>
+                <span className="text-sm text-muted-foreground">{filtered.length} из {items.length}</span>
+              </div>
+              {!filtered.length ? (
+                <p className="border-y py-8 text-center text-muted-foreground">Ничего не найдено.</p>
+              ) : (
+                <ul className="divide-y border-y">
+                  {filtered.slice(0, limit).map((item) => (
+                    <li key={item.id} className="flex items-center justify-between gap-3 py-2">
+                      <span className="font-medium [overflow-wrap:anywhere]">{item.word}</span>
+                      <Button variant="ghost" className="text-bad hover:text-bad" disabled={removing !== null}
+                        aria-label={`Удалить «${item.word}» из исключений`} onClick={() => remove(item)}>Удалить</Button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {filtered.length > limit && (
+                <Button variant="link" className="mt-2" onClick={() => setLimit(limit + 50)}>Показать ещё</Button>
+              )}
+            </>
+          );
+        })()
       )}
     </div>
   );

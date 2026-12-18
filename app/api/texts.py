@@ -16,7 +16,8 @@ from app.schemas import (
 from app.analysis.lexicon import Lexicon
 from app.analysis.tokenizer import tokenize
 from app.config import settings
-from app.scraper.site_scan import fetch_page_with_fallback, is_russian_text
+from app.analysis.text import is_russian_text
+from app.scraper.site_scan import fetch_page_with_fallback
 from app.services import export as export_svc
 from app.services.lexicon_cache import get_lexicon as _get_lexicon
 from app.services.text_check import check_text, extract_text_from_file

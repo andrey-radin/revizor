@@ -78,7 +78,7 @@ def to_xlsx(source: str, rows: list[ReportRow], meta_line: str = "") -> bytes:
     ]
     if meta_line:
         headers.extend(["Где встречается", "Страниц с общим блоком"])
-    ws.append(["Отчёт LinguaChecker"])
+    ws.append(["Отчёт «Ревизор»"])
     ws.append([f"Источник: {source}"])
     ws.append([f"Дата: {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')}"])
     ws.append([meta_line])
@@ -148,7 +148,7 @@ def to_pdf(source: str, rows: list[ReportRow], meta_line: str) -> bytes:
         buf, pagesize=landscape(A4),
         leftMargin=10 * mm, rightMargin=10 * mm,
         topMargin=12 * mm, bottomMargin=12 * mm,
-        title="LinguaChecker — отчёт",
+        title="«Ревизор» — отчёт",
     )
 
     title_style = ParagraphStyle("t", fontName=font, fontSize=16, leading=20, spaceAfter=6)
@@ -157,7 +157,7 @@ def to_pdf(source: str, rows: list[ReportRow], meta_line: str) -> bytes:
     head_style = ParagraphStyle("h", fontName=font, fontSize=8, leading=10, textColor=colors.white)
 
     story = [
-        Paragraph("LinguaChecker — результаты проверки", title_style),
+        Paragraph("«Ревизор» — результаты проверки", title_style),
         Paragraph(f"Источник: {escape(source)}", meta_style),
         Paragraph(
             f"{escape(meta_line)} · Групп замечаний: {len(rows)} · "
@@ -198,5 +198,235 @@ def to_pdf(source: str, rows: list[ReportRow], meta_line: str) -> bytes:
         ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
     ]))
     story.append(table)
+    doc.build(story)
+    return buf.getvalue()
+
+
+# --- Аудит сайта --------------------------------------------------------------
+AUDIT_VERDICT_LABEL = {
+    "violation": "Нарушение", "needs_review": "Нужна проверка",
+    "ok": "В порядке", "not_checked": "Не проверено",
+}
+AUDIT_SEVERITY_LABEL = {
+    "high": "Высокая", "medium": "Средняя", "low": "Низкая", "info": "Информационная",
+}
+AUDIT_OBSERVATION_LABEL = {
+    "pre": "До согласия", "accept": "После «Принять»", "reject": "После «Отклонить»",
+}
+
+
+def _audit_buttons(banner: dict) -> str:
+    buttons = [
+        label for flag, label in (("accept", "принять"), ("reject", "отклонить"))
+        if banner.get(flag)
+    ]
+    return ", ".join(buttons) or "—"
+
+
+@dataclass
+class AuditReportRow:
+    verdict: str
+    severity: str
+    check_id: str
+    title: str
+    subject: str
+    detail: str
+    norm_ref: str | None
+
+
+def build_audit_rows(findings) -> list[AuditReportRow]:  # noqa: ANN001 - AuditFinding
+    return [
+        AuditReportRow(
+            verdict=AUDIT_VERDICT_LABEL.get(str(f.verdict), str(f.verdict)),
+            severity=AUDIT_SEVERITY_LABEL.get(str(f.severity), str(f.severity)),
+            check_id=f.check_id, title=f.title, subject=f.subject or "",
+            detail=f.detail or "", norm_ref=f.norm_ref,
+        )
+        for f in findings
+    ]
+
+
+def audit_to_xlsx(
+    url: str,
+    rows: list[AuditReportRow],
+    meta_line: str = "",
+    observations: dict | None = None,
+) -> bytes:
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Font, PatternFill
+    from openpyxl.utils import get_column_letter
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Аудит"
+    headers = ["Вердикт", "Важность", "Проверка", "Заголовок", "Объект",
+               "Подробности", "Норма права"]
+    ws.append(["Отчёт аудита «Ревизор»"])
+    ws.append([f"Источник: {url}"])
+    ws.append([f"Дата: {datetime.now(timezone.utc):%Y-%m-%d %H:%M} UTC"])
+    ws.append([meta_line])
+    ws.append(headers)
+
+    header_fill = PatternFill("solid", fgColor="1F4E79")
+    header_font = Font(color="FFFFFF", bold=True)
+    for cell in ws[5]:
+        cell.fill = header_fill
+        cell.font = header_font
+        cell.alignment = Alignment(vertical="center")
+
+    for row in rows:
+        ws.append([
+            row.verdict, row.severity, row.check_id, row.title, row.subject,
+            row.detail[:500], row.norm_ref or "",
+        ])
+
+    for i, width in enumerate([16, 16, 30, 48, 36, 60, 45], 1):
+        ws.column_dimensions[get_column_letter(i)].width = width
+    ws.freeze_panes = "A6"
+
+    if observations:
+        sheet = wb.create_sheet("Наблюдения")
+        sheet.append(["Состояние", "Страница", "Баннер", "Кнопки", "Нажато",
+                      "Запросов", "Cookie", "Ошибка"])
+        for cell in sheet[1]:
+            cell.fill = header_fill
+            cell.font = header_font
+        for state, observation in observations.items():
+            banner = observation.get("banner") or {}
+            sheet.append([
+                AUDIT_OBSERVATION_LABEL.get(state, state),
+                "найдена" if banner.get("found") else "не найдена",
+                _audit_buttons(banner),
+                observation.get("clicked") or "—",
+                observation.get("requests", 0),
+                observation.get("cookies", 0),
+                observation.get("error") or "",
+            ])
+        for i, width in enumerate([22, 14, 16, 30, 12, 12, 50], 1):
+            sheet.column_dimensions[get_column_letter(i)].width = width
+
+    buf = io.BytesIO()
+    wb.save(buf)
+    return buf.getvalue()
+
+
+def audit_to_pdf(
+    url: str,
+    rows: list[AuditReportRow],
+    meta_line: str = "",
+    observations: dict | None = None,
+    screenshots: list[tuple[str, object]] | None = None,
+) -> bytes:
+    from reportlab.lib import colors
+    from reportlab.lib.pagesizes import A4, landscape
+    from reportlab.lib.styles import ParagraphStyle
+    from reportlab.lib.units import mm
+    from reportlab.platypus import (
+        Image, PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle,
+    )
+
+    font = _register_font()
+    buf = io.BytesIO()
+    doc = SimpleDocTemplate(
+        buf, pagesize=landscape(A4),
+        leftMargin=10 * mm, rightMargin=10 * mm,
+        topMargin=12 * mm, bottomMargin=12 * mm,
+        title="«Ревизор» — аудит сайта",
+    )
+    title_style = ParagraphStyle("at", fontName=font, fontSize=16, leading=20, spaceAfter=6)
+    meta_style = ParagraphStyle(
+        "am", fontName=font, fontSize=9, leading=13, textColor=colors.HexColor("#444444"),
+    )
+    cell_style = ParagraphStyle("ac", fontName=font, fontSize=7.5, leading=10)
+    head_style = ParagraphStyle(
+        "ah", fontName=font, fontSize=8, leading=10, textColor=colors.white,
+    )
+    section_style = ParagraphStyle(
+        "as", fontName=font, fontSize=12, leading=15, spaceBefore=6, spaceAfter=4,
+    )
+
+    story = [
+        Paragraph("«Ревизор» — аудит сайта", title_style),
+        Paragraph(f"Источник: {escape(url)}", meta_style),
+        Paragraph(
+            f"{escape(meta_line)} · Находок: {len(rows)} · "
+            f"Дата: {datetime.now(timezone.utc):%Y-%m-%d %H:%M} UTC",
+            meta_style,
+        ),
+        Spacer(1, 8),
+    ]
+
+    data = [[
+        Paragraph("Вердикт", head_style), Paragraph("Важность", head_style),
+        Paragraph("Проверка", head_style), Paragraph("Заголовок", head_style),
+        Paragraph("Объект", head_style), Paragraph("Норма права", head_style),
+        Paragraph("Подробности", head_style),
+    ]]
+    for row in rows:
+        data.append([
+            Paragraph(escape(row.verdict), cell_style),
+            Paragraph(escape(row.severity), cell_style),
+            Paragraph(escape(row.check_id), cell_style),
+            Paragraph(escape(row.title), cell_style),
+            Paragraph(escape(row.subject or "—"), cell_style),
+            Paragraph(escape(row.norm_ref or "—"), cell_style),
+            Paragraph(escape(row.detail[:400] or "—"), cell_style),
+        ])
+
+    table = Table(data, colWidths=[58, 52, 78, 140, 110, 100, 210], repeatRows=1)
+    table.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#1F4E79")),
+        ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#CCCCCC")),
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#F2F6FA")]),
+        ("TOPPADDING", (0, 0), (-1, -1), 2),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
+    ]))
+    story.append(table)
+
+    if observations:
+        story.extend((Spacer(1, 10), Paragraph("Наблюдения", section_style)))
+        obs_data = [[
+            Paragraph(header, head_style) for header in (
+                "Состояние", "Баннер", "Кнопки", "Нажато",
+                "Запросов", "Cookie", "Ошибка",
+            )
+        ]]
+        for state, observation in observations.items():
+            banner = observation.get("banner") or {}
+            obs_data.append([
+                Paragraph(escape(AUDIT_OBSERVATION_LABEL.get(state, state)), cell_style),
+                Paragraph("найдена" if banner.get("found") else "не найдена", cell_style),
+                Paragraph(escape(_audit_buttons(banner)), cell_style),
+                Paragraph(escape(observation.get("clicked") or "—"), cell_style),
+                Paragraph(str(observation.get("requests", 0)), cell_style),
+                Paragraph(str(observation.get("cookies", 0)), cell_style),
+                Paragraph(escape(observation.get("error") or "—"), cell_style),
+            ])
+        obs_table = Table(
+            obs_data, colWidths=[65, 55, 80, 150, 45, 40, 150], repeatRows=1,
+        )
+        obs_table.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#1F4E79")),
+            ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#CCCCCC")),
+            ("VALIGN", (0, 0), (-1, -1), "TOP"),
+            ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#F2F6FA")]),
+        ]))
+        story.append(obs_table)
+
+    if screenshots:
+        story.extend((PageBreak(), Paragraph("Скриншоты состояний", section_style)))
+        for state, path in screenshots:
+            story.append(Paragraph(
+                escape(AUDIT_OBSERVATION_LABEL.get(state, state)), meta_style,
+            ))
+            try:
+                story.append(Image(str(path), width=140 * mm))
+            except Exception as exc:
+                story.append(Paragraph(
+                    f"Скриншот недоступен: {escape(str(exc))[:120]}", meta_style,
+                ))
+            story.append(Spacer(1, 6))
+
     doc.build(story)
     return buf.getvalue()

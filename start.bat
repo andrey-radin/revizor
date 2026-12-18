@@ -1,7 +1,7 @@
 @echo off
 chcp 65001 >nul
 cd /d %~dp0
-echo === LinguaChecker ===
+echo === Revizor ===
 echo.
 echo [1/2] Запуск API на http://127.0.0.1:8010
 echo [2/2] Запуск worker (фоновые сканирования)

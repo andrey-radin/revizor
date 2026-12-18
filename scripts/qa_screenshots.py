@@ -1,4 +1,4 @@
-"""QA-скриншоты lingua-checker через системный Edge (без скачивания браузеров)."""
+"""QA-скриншоты «Ревизор» через системный Edge (без скачивания браузеров)."""
 import asyncio
 from pathlib import Path
 

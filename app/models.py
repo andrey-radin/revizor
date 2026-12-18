@@ -1,4 +1,4 @@
-"""SQLAlchemy-модели lingua-checker. Единственный слой доступа к данным."""
+"""SQLAlchemy-модели «Ревизор». Единственный слой доступа к данным."""
 import uuid
 from datetime import datetime, timezone
 
@@ -138,6 +138,8 @@ class Violation(Base):
     # foreign_word — иноязычное слово; cyrillic_loanspelling — англицизм
     # кириллицей; unrecognized_word — опечатка/неизвестное (информационно)
     violation_type: Mapped[str] = mapped_column(String(30), nullable=False)
+    # Идентификатор проверки аудита, например lang/state-language
+    check_id: Mapped[str | None] = mapped_column(String(100), nullable=True)
     confidence: Mapped[float] = mapped_column(Float, nullable=False, default=0.5)
     # Ссылка на норму права, которую потенциально нарушает слово
     norm_ref: Mapped[str | None] = mapped_column(String(100), nullable=True)
@@ -216,4 +218,71 @@ class GlobalException(Base):
     word: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utcnow
+    )
+
+
+# ---------------------------------------------------------------------------
+# Аудиты сайта: согласия, трекеры и будущие семейства проверок
+# ---------------------------------------------------------------------------
+class AuditRun(Base):
+    __tablename__ = "audit_runs"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=gen_uuid)
+    job_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    url: Mapped[str] = mapped_column(Text, nullable=False)
+    kind: Mapped[str] = mapped_column(
+        String(30), nullable=False, default="consent", server_default="consent"
+    )
+    # queued/running/completed/partial/failed
+    status: Mapped[str] = mapped_column(
+        String(20), nullable=False, default="queued", index=True
+    )
+    stats: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow
+    )
+    started_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    finished_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+    findings: Mapped[list["AuditFinding"]] = relationship(
+        "AuditFinding", back_populates="audit", cascade="all, delete-orphan"
+    )
+
+
+class AuditFinding(Base):
+    __tablename__ = "audit_findings"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=gen_uuid)
+    audit_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("audit_runs.id", ondelete="CASCADE"), nullable=False
+    )
+    check_id: Mapped[str] = mapped_column(String(100), nullable=False)
+    family: Mapped[str] = mapped_column(String(30), nullable=False)
+    # violation/ok/needs_review/not_checked
+    verdict: Mapped[str] = mapped_column(String(20), nullable=False)
+    severity: Mapped[str] = mapped_column(String(10), nullable=False, default="medium")
+    title: Mapped[str] = mapped_column(Text, nullable=False)
+    subject: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    normal_form: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    category: Mapped[str] = mapped_column(String(50), nullable=False, default="")
+    confidence: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    detail: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    norm_ref: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    context: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    position: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    evidence: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow
+    )
+
+    audit: Mapped["AuditRun"] = relationship("AuditRun", back_populates="findings")
+
+    __table_args__ = (
+        Index("idx_audit_findings_audit", "audit_id"),
+        Index("idx_audit_findings_check", "audit_id", "check_id"),
     )

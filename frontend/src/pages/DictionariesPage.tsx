@@ -73,7 +73,7 @@ export default function DictionariesPage() {
             ))}
           </ul>
           {!data.dictionaries.length && (
-            <p className="py-6 [overflow-wrap:anywhere]">Словари пока не загружены. Для первой загрузки запустите <code>scripts/build_lexicon.py</code>.</p>
+            <p className="py-6 [overflow-wrap:anywhere]">Словари пока не загружены. Нажмите «Загрузить словари заново».</p>
           )}
           <p className="mt-5 text-sm text-muted-foreground">Перечень словарей утверждён распоряжениями Правительства РФ № 1102-р, № 757-р и № 1406-р.</p>
         </>

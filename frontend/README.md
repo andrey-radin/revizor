@@ -1,4 +1,4 @@
-# LinguaChecker — frontend
+# Ревизор — frontend
 
 React 19 + TypeScript + Vite 8 + Tailwind CSS v4 + shadcn/ui (new-york style).
 

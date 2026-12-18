@@ -1,7 +1,7 @@
 [project]
-name = "lingua-checker"
-version = "0.3.0"
-description = "Проверка публичных текстов и сайтов на соответствие требованиям к государственному языку РФ"
+name = "revizor"
+version = "0.4.0"
+description = "Локальный аудит сайтов: государственный язык, согласия и трекеры, политика, реквизиты, доступность"
 requires-python = ">=3.12"
 dependencies = [
     "fastapi>=0.115",

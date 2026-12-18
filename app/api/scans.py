@@ -24,6 +24,7 @@ from app.schemas import (
     ViolationOut,
 )
 from app.services import export as export_svc
+from app.services.urls import normalize_url
 from app.config import settings
 
 logger = logging.getLogger(__name__)
@@ -31,15 +32,10 @@ router = APIRouter()
 
 
 def _validate_url(url: str) -> str:
-    url = url.strip()
-    if not url.startswith(("http://", "https://")):
-        url = "https://" + url
-    from urllib.parse import urlparse
-
-    p = urlparse(url)
-    if not p.netloc or "." not in p.netloc:
-        raise HTTPException(status_code=400, detail="Некорректный URL")
-    return url
+    try:
+        return normalize_url(url)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Некорректный URL") from None
 
 
 @router.post("/scans", response_model=ScanOut, status_code=201)
@@ -222,7 +218,7 @@ async def export_scan(
     return Response(
         content=content,
         media_type=media,
-        headers={"Content-Disposition": f'attachment; filename="lingua-report-{slug}.{ext}"'},
+        headers={"Content-Disposition": f'attachment; filename="revizor-report-{slug}.{ext}"'},
     )
 
 
@@ -321,6 +317,7 @@ async def get_scan_violations(
             word=v.word,
             normal_form=v.normal_form,
             violation_type=v.violation_type,
+            check_id=v.check_id,
             confidence=v.confidence,
             norm_ref=v.norm_ref,
             context=v.context,

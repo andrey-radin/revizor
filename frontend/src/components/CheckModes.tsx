@@ -8,10 +8,10 @@ const modes = [
   { id: "file", label: "Файл", to: "/text?mode=file", Icon: FileText },
 ] as const;
 
-export default function CheckModes({ mode, url = "" }: { mode: typeof modes[number]["id"]; url?: string }) {
+export default function CheckModes({ mode, url = "", title = "Новая проверка" }: { mode: typeof modes[number]["id"]; url?: string; title?: string }) {
   return (
     <>
-      <h1 id="new-check" className="text-2xl font-semibold tracking-tight sm:text-3xl">Новая проверка</h1>
+      <h1 id="new-check" className="text-2xl font-semibold tracking-tight">{title}</h1>
       <nav aria-label="Что проверить" className="mt-4 mb-6 flex gap-4 border-b text-sm font-medium sm:gap-8 sm:text-base">
         {modes.map(({ id, label, to, Icon }) => (
           <Link key={id} to={id === "url" && url.trim() ? `${to}&u=${encodeURIComponent(url.trim())}` : to}

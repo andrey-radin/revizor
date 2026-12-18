@@ -1,4 +1,4 @@
-# AGENTS.md — LinguaChecker
+# AGENTS.md — Ревизор
 
 Инструкции для AI-агентов и новых разработчиков. Читай первым.
 
@@ -42,12 +42,14 @@ app/
   main.py            # FastAPI app, SPA-fallback (serve ../app/static), CORS
   config.py          # pydantic-settings, все env-переменные здесь
   models.py          # SQLAlchemy: Job, Scan, Page, Violation, LexiconEntry,
-                     # DictionaryMeta, Trademark, GlobalException
+                     # DictionaryMeta, Trademark, GlobalException,
+                     # AuditRun, AuditFinding
   db.py              # engine, SessionLocal, init_db (create_all + seed словарей)
   jobs.py            # SQLite-очередь: enqueue/claim_next/finish_job
   api/
     scans.py         # CRUD сканов, /grouped (SQL-агрегация), /violations,
                      # /stream (SSE), pause/resume/stop, export xlsx|pdf
+    audits.py        # /audits: запуск, список, детали, diff, экспорт, скриншоты
     texts.py         # POST /check_text, /check_text/upload (txt/docx/pdf)
     references.py    # /references/trademarks, /references/exceptions (CRUD)
     dictionaries.py  # GET /dictionaries, POST /dictionaries/reload
@@ -57,20 +59,38 @@ app/
                      #               start, end, is_known}]
     lexicon.py       # Lexicon: normal_form -> {sources, is_foreign}
     engine.py        # analyze_text -> Finding[]; нормы права в константах
+    text.py          # is_russian_text (общий для сканера и аудита)
+  audit/              # фундамент аудита и семейства проверок
+    snapshot.py      # PageSnapshot: текст, структура, сеть, cookie, storage,
+                     # service workers, скриншот
+    finding.py       # AuditFinding: verdict (violation/ok/needs_review/not_checked)
+    registry.py      # Check-протокол + CheckRegistry по capabilities
+    trackers.py      # каталог известных трекеров, сторонние домены
+    consent.py       # наблюдения pre/accept/reject, дифф трекеров, находки
+    crawl.py         # ограниченный BFS по сайту; standard рендерит динамику,
+                     # robots.txt учитывается для обычных ссылок
+    checks/          # lang, privacy (политика, формы, оферта), requisites,
+                     # accessibility (WCAG-эвристики)
+    site.py          # проверки по страницам, дедупликация и сводка семейств
+    diff.py          # сравнение двух прогонов по check_id и вердиктам
+    browser.py       # Playwright: три чистых контекста, поиск баннера и клики
+    runner.py        # прогон в воркере: находки, статистика, скриншоты на диск
   scraper/site_scan.py  # BFS-краулер: sitemap-first, fetch fallback,
                         # crawler_state в БД (resume), Semaphore-лимиты
   services/
     lexicon_cache.py # процессный кэш лексикона (API-процесс)
     references.py    # кэш ТЗ/исключений
     text_check.py    # check_text, extract_text_from_file
-    export.py        # XLSX (openpyxl) / PDF (reportlab, кириллица) отчёты
-  worker/__main__.py # цикл: claim job -> run_site_scan -> finish
+    export.py        # XLSX (openpyxl) / PDF (reportlab, кириллица) отчёты;
+                     # аудит: наблюдения в оба формата, скриншоты в PDF
+  worker/__main__.py # цикл: claim job -> scan_site | site_audit -> finish
 frontend/src/
   App.tsx / components/AppShell.tsx  # layout, роуты
-  components/ui-bits.tsx             # StatusBadge, SeverityBadge, LawChips,
-                                     # ConfidenceMeter — ЕДИНСТВЕННОЕ место
-                                     # маппинга статусов/типов в UI
+  components/ui-bits.tsx             # StatusBadge, SeverityBadge, VerdictBadge,
+                                     # LawChips, ConfidenceMeter — ЕДИНСТВЕННОЕ
+                                     # место маппинга статусов/типов в UI
   pages/                             # Dashboard, ScanPage (master-detail),
+                                     # AuditPage, AuditDetailPage,
                                      # TextPage (AnnotatedText), Dictionaries,
                                      # Exceptions, Trademarks
   api.ts                             # axios + EventSource, все типы

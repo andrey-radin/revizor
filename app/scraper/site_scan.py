@@ -18,7 +18,10 @@ import httpx
 from sqlalchemy import select
 from scrapling.fetchers import AsyncFetcher, FetcherSession
 
-from app.analysis.engine import analyze_text, mask_code
+from app.analysis.engine import mask_code
+from app.analysis.text import is_russian_text
+from app.audit import Capability, CheckRegistry, PageSnapshot, Verdict
+from app.audit.checks.lang import StateLanguageCheck
 from app.config import settings
 from app.db import SessionLocal
 from app.models import Job, Page, Scan, Violation
@@ -72,17 +75,6 @@ def is_excluded_url(url: str) -> bool:
     return any(re.search(p, query) for p in technical_query)
 
 
-def is_russian_text(text: str) -> bool:
-    """Доля кириллицы среди букв ≥ 20% (или >100 кирилл. символов)."""
-    if not text:
-        return False
-    cyr = len(re.findall(r"[Ѐ-ӿ]", text))
-    if cyr > 100:
-        return True
-    letters = len(re.findall(r"[a-zA-ZЀ-ӿ]", text))
-    return letters > 0 and cyr / letters > 0.2
-
-
 # ---------------------------------------------------------------------------
 # Fetch-слой
 # ---------------------------------------------------------------------------
@@ -92,6 +84,8 @@ class FetchResult:
     ok: bool
     status_code: int = 0
     text: str = ""
+    html: str = ""
+    final_url: str = ""
     links: list[str] = field(default_factory=list)
     engine: str = "http"
     error: str | None = None
@@ -199,7 +193,8 @@ async def fetch_page(url: str, stealth: bool = False, *, mode: str = 'fast') -> 
         def extracted(source: str, final_url: str) -> FetchResult:
             page = extract_html(source, final_url)
             return FetchResult(
-                url, True, status_code=status, text=page.text, links=page.links, engine=engine,
+                url, True, status_code=status, text=page.text, html=source,
+                final_url=final_url, links=page.links, engine=engine,
                 locations=page.locations, blocks=page.blocks, dynamic=page.dynamic,
                 code_ranges=page.code_ranges,
             )
@@ -362,9 +357,15 @@ async def process_one_page(
         status, reason = 'skipped', 'non_russian'
     else:
         try:
-            findings = analyze_text(
-                text, lexicon, exceptions=references.get_exceptions(), analysis_text=analysis_text,
+            registry = CheckRegistry()
+            registry.register(StateLanguageCheck(
+                lexicon,
+                exceptions=references.get_exceptions(),
                 trademarks=references.get_trademarks(),
+            ))
+            findings = registry.run(
+                PageSnapshot.from_fetch(res, elapsed_ms=elapsed_ms),
+                available={Capability.STATIC},
             )
         except Exception:
             logger.exception('Analysis failed for %s', url)
@@ -377,12 +378,13 @@ async def process_one_page(
         content_hash=hashlib.sha256(text.encode('utf-8', errors='ignore')).hexdigest() if text else None,
     )
     for f in findings:
-        location = next((label for a, b, label in res.locations if a <= f.position < b), None)
-        block = next((key for a, b, key in res.blocks if a <= f.position < b), None)
+        if f.verdict not in (Verdict.VIOLATION, Verdict.NEEDS_REVIEW):
+            continue
         page.violations.append(Violation(
-            scan_id=scan_id, word=f.word, normal_form=f.normal_form,
-            violation_type=f.violation_type, confidence=f.confidence, norm_ref=f.norm_ref,
-            context=f.context[:1000], location=location, block_hash=block,
+            scan_id=scan_id, word=f.subject, normal_form=f.normal_form,
+            violation_type=f.category, confidence=f.confidence, norm_ref=f.norm_ref,
+            context=f.context[:1000], location=f.evidence.get('location'),
+            block_hash=f.evidence.get('block_hash'), check_id=f.check_id,
         ))
     return PageOutcome(page, res.links if res.ok else [])
 

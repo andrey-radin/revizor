@@ -47,7 +47,8 @@ async def _upgrade_scan_tables(conn) -> None:
         "scans": {"render_mode": "VARCHAR(12) NOT NULL DEFAULT 'standard'"},
         "pages": {"http_status": "INTEGER", "fetch_engine": "VARCHAR(20)",
                   "elapsed_ms": "INTEGER", "links_count": "INTEGER"},
-        "violations": {"location": "VARCHAR(50)", "block_hash": "VARCHAR(64)"},
+        "violations": {"location": "VARCHAR(50)", "block_hash": "VARCHAR(64)",
+                       "check_id": "VARCHAR(100)"},
     }
     for table, columns in additions.items():
         fields = await conn.exec_driver_sql(f"PRAGMA table_info({table})")

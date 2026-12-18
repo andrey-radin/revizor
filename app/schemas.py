@@ -63,6 +63,7 @@ class ViolationOut(BaseModel):
     word: str
     normal_form: str
     violation_type: str
+    check_id: str | None = None
     confidence: float
     norm_ref: str | None
     context: str
@@ -241,3 +242,67 @@ class JobOut(BaseModel):
     updated_at: datetime
 
     model_config = {"from_attributes": True}
+
+
+# --- Аудиты сайта -------------------------------------------------------------
+AuditViewport = Literal["desktop", "mobile"]
+
+
+class ConsentAuditCreate(BaseModel):
+    url: str = Field(min_length=8, max_length=2048)
+    viewport: AuditViewport = "desktop"
+
+
+class AuditFindingOut(BaseModel):
+    id: str
+    check_id: str
+    family: str
+    verdict: str
+    severity: str
+    title: str
+    subject: str = ""
+    detail: str = ""
+    norm_ref: str | None = None
+    evidence: dict = Field(default_factory=dict)
+
+    model_config = {"from_attributes": True}
+
+
+class AuditRunOut(BaseModel):
+    id: str
+    url: str
+    kind: str
+    status: str
+    stats: dict
+    error: str | None
+    created_at: datetime
+    started_at: datetime | None
+    finished_at: datetime | None
+
+    model_config = {"from_attributes": True}
+
+
+class AuditRunDetail(AuditRunOut):
+    findings: list[AuditFindingOut] = Field(default_factory=list)
+
+
+AuditDiffStatus = Literal["new", "fixed", "improved", "worsened", "common"]
+
+
+class AuditDiffItemOut(BaseModel):
+    check_id: str
+    title: str
+    status: AuditDiffStatus
+    current: dict[str, int] = Field(default_factory=dict)
+    baseline: dict[str, int] = Field(default_factory=dict)
+
+
+class AuditDiffOut(BaseModel):
+    current_id: str
+    baseline_id: str | None
+    new_count: int
+    fixed_count: int
+    improved_count: int
+    worsened_count: int
+    common_count: int
+    items: list[AuditDiffItemOut] = Field(default_factory=list)

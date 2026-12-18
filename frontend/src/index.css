@@ -2,34 +2,39 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* Палитра в духе seo-senter: светлая тема, зелёный бренд, нейтрали zinc. */
 :root {
-  --background: #fff;
-  --foreground: #192b40;
-  --card: var(--background);
+  --background: #ffffff;
+  --foreground: #171719;
+  --card: #ffffff;
   --card-foreground: var(--foreground);
-  --popover: var(--background);
+  --popover: #ffffff;
   --popover-foreground: var(--foreground);
-  --primary: #1456ae;
+  /* 5.48:1 на белом: AA для обычного текста и белого текста на кнопке */
+  --primary: #047857;
+  --primary-hover: #065f46;
   --primary-foreground: #ffffff;
-  --secondary: #edf2f8;
+  --secondary: #f8f9fa;
   --secondary-foreground: var(--foreground);
-  --muted: #f4f7fa;
-  --muted-foreground: #52647a;
-  --accent: #eaf2fd;
-  --accent-foreground: #103f81;
-  --destructive: #b22832;
+  --muted: #f1f5f9;
+  --muted-foreground: #52525b;
+  --accent: #ecfdf5;
+  --accent-foreground: #065f46;
+  --destructive: #dc2626;
   --destructive-foreground: #ffffff;
-  --border: #d9e1eb;
-  --input: #8191a6;
+  --border: #e4e4e7;
+  /* ≥3:1 к белому: граница поля различима (WCAG 1.4.11) */
+  --input: #71717a;
   --ring: var(--primary);
+  --sidebar: #f8f9fa;
   --radius: 8px;
 
-  --ok: #086341;
-  --warn: #824709;
+  --ok: #047857;
+  --warn: #b45309;
   --bad: var(--destructive);
-  --tm: #604195;
+  --tm: #7c3aed;
 
-  --font-sans: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-sans: 'Inter Variable', 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --font-mono: 'JetBrains Mono', Consolas, monospace;
 }
 
@@ -41,11 +46,13 @@
   --color-popover: var(--popover);
   --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
   --color-primary-foreground: var(--primary-foreground);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
+  --color-sidebar: var(--sidebar);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
@@ -77,13 +84,14 @@
     -webkit-font-smoothing: antialiased;
   }
   ::selection {
-    background: #cbdfff;
+    background: #d1fae5;
     color: var(--foreground);
   }
   h1, h2 { text-wrap: balance; }
   button:enabled, [role=button], summary { cursor: pointer; }
-  :focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
-  td { font-variant-numeric: tabular-nums; }
+  :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+  td, th { font-variant-numeric: tabular-nums; }
+  thead th { position: sticky; top: 0; z-index: 1; }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { transition-duration: 0s !important; animation: none !important; }
   }

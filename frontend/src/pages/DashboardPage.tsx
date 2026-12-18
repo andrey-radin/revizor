@@ -1,65 +1,40 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { ChevronDown } from "lucide-react";
 import CheckModes from "@/components/CheckModes";
+import HistoryTable from "@/components/HistoryTable";
+import UrlCheckForm from "@/components/UrlCheckForm";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Progress } from "@/components/ui/progress";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { getStats, listScans, startScan, errDetail, type RenderMode, type Scan, type Stats } from "@/api";
-import { RenderModeSelect, SeverityBadge, StatusBadge } from "@/components/ui-bits";
+import { getStats, listScans, startScan, type RenderMode, type Scan, type Stats } from "@/api";
+import { EmptyState, RenderModeSelect, SeverityBadge } from "@/components/ui-bits";
 import { ACTIVE_STATUSES, renderModes, reportStatus } from "@/lib/checks";
-import { fmtDateShort, fmtNum, hostOf } from "@/lib/format";
+import { fmtNum } from "@/lib/format";
 
 const intervals = [
   ["none", "Без повтора"], ["24", "Каждый день"], ["168", "Каждую неделю"], ["720", "Каждые 30 дней"],
 ];
 
 function SiteForm() {
-  const [url, setUrl] = useState("");
   const [maxPages, setMaxPages] = useState("50");
   const [repeat, setRepeat] = useState("none");
   const [mode, setMode] = useState<RenderMode>("standard");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
   const navigate = useNavigate();
-
-  async function submit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (busy) return;
-    const address = /^https?:\/\//i.test(url.trim()) ? url.trim() : `https://${url.trim()}`;
-    try {
-      const parsed = new URL(address);
-      if (!parsed.hostname.includes(".") || address.length > 2048 || /\s/.test(address)) throw new Error();
-    } catch {
-      setError("Проверьте адрес сайта. Например, example.ru или https://example.ru/catalog.");
-      return;
-    }
-    setError("");
-    setBusy(true);
-    try {
-      const scan = await startScan(address, Number(maxPages), 2, repeat === "none" ? undefined : Number(repeat), mode);
-      navigate(`/scan/${scan.id}`);
-    } catch (e) {
-      setError(errDetail(e, "Не удалось запустить проверку. Убедитесь, что сервер работает, и попробуйте ещё раз."));
-    } finally {
-      setBusy(false);
-    }
-  }
 
   return (
     <section aria-labelledby="new-check">
-      <CheckModes mode="site" url={url} />
-      <form onSubmit={submit}>
-        <label htmlFor="site" className="font-medium">Адрес сайта</label>
-        <div className="mt-2 flex flex-col gap-3 sm:flex-row">
-          <Input id="site" required inputMode="url" autoComplete="url" placeholder="example.ru" value={url}
-            onChange={e => { setUrl(e.target.value); setError(""); }} className="h-12 md:text-base"
-            aria-describedby={error ? "site-error" : undefined} />
-          <Button size="lg" disabled={busy}>{busy ? "Запускаем…" : "Проверить сайт"}</Button>
-        </div>
-        {error && <p id="site-error" role="alert" className="mt-2 text-sm text-destructive">{error}</p>}
+      <CheckModes mode="site" title="Проверка сайта" />
+      <UrlCheckForm
+        id="site"
+        actionLabel="Проверить сайт"
+        fallbackError="Не удалось запустить проверку. Убедитесь, что сервер работает, и попробуйте ещё раз."
+        onRun={async (url) => {
+          const scan = await startScan(url, Number(maxPages), 2, repeat === "none" ? undefined : Number(repeat), mode);
+          navigate(`/scan/${scan.id}`);
+        }}
+      >
         <details className="group mt-1">
           <summary className="flex w-fit list-none flex-wrap items-center gap-2 py-3 text-sm text-muted-foreground hover:text-primary">
             <ChevronDown className="size-4 group-open:rotate-180" aria-hidden="true" />
@@ -84,53 +59,39 @@ function SiteForm() {
             </div>
           </fieldset>
         </details>
-      </form>
+      </UrlCheckForm>
     </section>
   );
 }
 
 function History({ scans }: { scans: Scan[] }) {
   const [limit, setLimit] = useState(12);
-  if (!scans.length) return <p className="text-muted-foreground">Здесь появится отчёт после запуска первой проверки сайта.</p>;
+  if (!scans.length) {
+    return <EmptyState title="Пока нет проверок"
+      hint="Здесь появится отчёт после запуска первой проверки сайта." />;
+  }
+  const rows = scans.slice(0, limit).map(s => {
+    const pages = s.stats?.pages_processed;
+    const status = reportStatus(s);
+    const count = s.stats?.total_violations == null || (status === "failed" && !s.stats.total_violations)
+      ? "—" : fmtNum(s.stats.total_violations);
+    return {
+      id: s.id, href: `/scan/${s.id}`, url: s.url, createdAt: s.created_at, status,
+      progress: status === "running" && pages != null
+        ? Math.min(100, pages * 100 / s.max_pages) : undefined,
+      mobileNote: `Замечаний ${count}`,
+      metrics: [
+        { label: "Страниц", value: pages == null ? "—" : fmtNum(pages) },
+        { label: "Замечаний", value: count },
+      ],
+    };
+  });
   return (
     <>
-      <Table aria-label="Последние проверки сайтов" className="table-fixed">
-        <TableHeader className="bg-muted text-muted-foreground">
-          <TableRow>
-            <TableHead>Сайт</TableHead>
-            <TableHead className="hidden w-40 md:table-cell">Начало</TableHead>
-            <TableHead className="w-32 sm:w-44">Статус</TableHead>
-            <TableHead className="hidden w-28 text-right sm:table-cell">Страниц</TableHead>
-            <TableHead className="w-28 text-right max-sm:hidden">Замечаний</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {scans.slice(0, limit).map(s => {
-            const pages = s.stats?.pages_processed;
-            const status = reportStatus(s);
-            const count = s.stats?.total_violations == null || (status === "failed" && !s.stats.total_violations) ? "—" : fmtNum(s.stats.total_violations);
-            return (
-              <TableRow key={s.id} className="relative focus-within:bg-accent">
-                <TableCell className="py-3 whitespace-normal">
-                  <Link to={`/scan/${s.id}`} title={s.url} className="block truncate text-base font-medium text-primary after:absolute after:inset-0 hover:underline">
-                    {hostOf(s.url)}<span className="sr-only">, {fmtDateShort(s.created_at)}</span>
-                  </Link>
-                  <span className="text-muted-foreground md:hidden">{fmtDateShort(s.created_at)}</span>
-                </TableCell>
-                <TableCell className="hidden text-muted-foreground md:table-cell">{fmtDateShort(s.created_at)}</TableCell>
-                <TableCell className="whitespace-normal">
-                  <StatusBadge status={status} />
-                  {status === "running" && pages != null && <Progress aria-label="Доля обработанных страниц от лимита" value={Math.min(100, pages * 100 / s.max_pages)} className="mt-1 h-1" />}
-                  <span className="block text-muted-foreground sm:hidden">Замечаний {count}</span>
-                </TableCell>
-                <TableCell className="hidden text-right sm:table-cell">{pages == null ? "—" : fmtNum(pages)}</TableCell>
-                <TableCell className="text-right max-sm:hidden">{count}</TableCell>
-              </TableRow>
-            );
-          })}
-        </TableBody>
-      </Table>
-      {limit < scans.length && <Button variant="link" onClick={() => setLimit(limit + 12)}>Показать ещё</Button>}
+      <HistoryTable label="Последние проверки сайтов" rows={rows} />
+      {limit < scans.length && (
+        <Button variant="link" onClick={() => setLimit(limit + 12)}>Показать ещё</Button>
+      )}
     </>
   );
 }
@@ -192,7 +153,7 @@ export default function DashboardPage() {
     return () => { active = false; clearTimeout(timer); };
   }, []);
   return (
-    <div className="mx-auto max-w-4xl">
+    <div>
       <SiteForm />
       <h2 className="mt-10 mb-4 text-xl font-semibold tracking-tight">Последние проверки сайтов</h2>
       {failed && <p role="alert" className="mb-3 text-destructive">Не удалось обновить историю. Через несколько секунд попробуем снова.</p>}

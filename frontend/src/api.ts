@@ -198,13 +198,13 @@ export interface CheckTextResponse {
   note?: string | null;
 }
 
-export async function checkText(text: string) {
-  const { data } = await api.post<CheckTextResponse>("/check_text", { text });
+export async function checkText(text: string, signal?: AbortSignal) {
+  const { data } = await api.post<CheckTextResponse>("/check_text", { text }, { signal });
   return data;
 }
 
-export async function checkUrl(url: string) {
-  const { data } = await api.post<CheckTextResponse>("/check_url", { url });
+export async function checkUrl(url: string, signal?: AbortSignal) {
+  const { data } = await api.post<CheckTextResponse>("/check_url", { url }, { signal });
   return data;
 }
 
@@ -225,10 +225,10 @@ export async function exportTextCheck(
   URL.revokeObjectURL(url);
 }
 
-export async function uploadFile(file: File) {
+export async function uploadFile(file: File, signal?: AbortSignal) {
   const fd = new FormData();
   fd.append("file", file);
-  const { data } = await api.post<CheckTextResponse>("/check_text/upload", fd);
+  const { data } = await api.post<CheckTextResponse>("/check_text/upload", fd, { signal });
   return data;
 }
 
@@ -323,5 +323,114 @@ export async function listDictionaries() {
 
 export async function reloadDictionaries() {
   const { data } = await api.post("/dictionaries/reload");
+  return data;
+}
+
+// --- Аудиты сайта ------------------------------------------------------------
+export interface AuditObservation {
+  ok: boolean;
+  requests: number;
+  cookies: number;
+  banner: { found: boolean; text: string; accept: boolean; reject: boolean };
+  clicked?: string | null;
+  error?: string | null;
+  screenshot?: boolean;
+}
+
+export type AuditViewport = "desktop" | "mobile";
+
+export interface AuditStats {
+  observations?: Record<string, AuditObservation>;
+  verdicts?: Record<string, number>;
+  viewport?: AuditViewport;
+  pages_checked?: number;
+  pages_ok?: number;
+  families?: Record<string, Record<string, number>>;
+}
+
+export interface AuditFinding {
+  id: string;
+  check_id: string;
+  family: string;
+  verdict: "violation" | "ok" | "needs_review" | "not_checked" | string;
+  severity: string;
+  title: string;
+  subject: string;
+  detail: string;
+  norm_ref?: string | null;
+  evidence: Record<string, unknown>;
+}
+
+export interface AuditRun {
+  id: string;
+  url: string;
+  kind: string;
+  status: string;
+  stats: AuditStats;
+  error?: string | null;
+  created_at: string;
+  started_at?: string | null;
+  finished_at?: string | null;
+}
+
+export interface AuditDetail extends AuditRun {
+  findings: AuditFinding[];
+}
+
+export async function startAudit(url: string, viewport: AuditViewport = "desktop") {
+  const { data } = await api.post<AuditRun>("/audits", { url, viewport });
+  return data;
+}
+
+export async function listAudits() {
+  const { data } = await api.get<AuditRun[]>("/audits");
+  return data;
+}
+
+export async function getAudit(id: string) {
+  const { data } = await api.get<AuditDetail>(`/audits/${id}`);
+  return data;
+}
+
+export async function stopAudit(id: string) {
+  const { data } = await api.post<{ status: string; current?: string }>(`/audits/${id}/stop`);
+  return data;
+}
+
+export async function deleteAudit(id: string) {
+  await api.delete(`/audits/${id}`);
+}
+
+export function exportAuditUrl(id: string, format: "xlsx" | "pdf") {
+  return `/api/v1/audits/${id}/export?format=${format}`;
+}
+
+export function auditScreenshotUrl(id: string, state: string) {
+  return `/api/v1/audits/${id}/screenshots/${state}`;
+}
+
+export type AuditDiffStatus = "new" | "fixed" | "improved" | "worsened" | "common";
+
+export interface AuditDiffItem {
+  check_id: string;
+  title: string;
+  status: AuditDiffStatus;
+  current: Record<string, number>;
+  baseline: Record<string, number>;
+}
+
+export interface AuditDiff {
+  current_id: string;
+  baseline_id: string | null;
+  new_count: number;
+  fixed_count: number;
+  improved_count: number;
+  worsened_count: number;
+  common_count: number;
+  items: AuditDiffItem[];
+}
+
+export async function getAuditDiff(id: string) {
+  const { data } = await api.get<AuditDiff>(`/audits/${id}/diff`);
   return data;
 }

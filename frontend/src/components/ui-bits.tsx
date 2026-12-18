@@ -52,6 +52,24 @@ export function StatusBadge({ status, className }: { status: string; className?:
   );
 }
 
+// --- Вердикты аудита ---------------------------------------------------------
+const AUDIT_VERDICT: Record<string, { label: string; cls: string; dot: string }> = {
+  violation:    { label: "Нарушение", cls: "text-bad", dot: "bg-bad" },
+  needs_review: { label: "Нужна проверка", cls: "text-warn", dot: "bg-warn" },
+  ok:           { label: "В порядке", cls: "text-ok", dot: "bg-ok" },
+  not_checked:  { label: "Не проверено", cls: "text-muted-foreground", dot: "bg-muted-foreground" },
+};
+
+export function VerdictBadge({ verdict, className }: { verdict: string; className?: string }) {
+  const v = AUDIT_VERDICT[verdict] ?? { label: verdict, cls: "", dot: "bg-muted-foreground" };
+  return (
+    <span className={cn("inline-flex items-center gap-2 text-sm font-medium", v.cls, className)}>
+      <span className={cn("size-1.5 rounded-full", v.dot)} />
+      {v.label}
+    </span>
+  );
+}
+
 // --- Типы нарушений ----------------------------------------------------------
 const VIOLATION_TYPE: Record<string, { label: string; cls: string; dot: string }> = {
   foreign_word:          { label: "Иностранное слово", cls: "text-warn", dot: "bg-warn" },
@@ -84,7 +102,7 @@ export function LawChips({ normRef }: { normRef?: string | null }) {
   return (
     <div className="flex flex-wrap gap-1.5">
       {parts.map((p) => (
-        <span key={p} className="rounded bg-muted px-2 py-1 text-sm text-muted-foreground">
+        <span key={p} className="rounded-md bg-muted px-2 py-1 text-sm text-muted-foreground">
           {p}
         </span>
       ))}
@@ -98,7 +116,7 @@ export function ConfidenceMeter({ value, className }: { value: number; className
   const color = pct >= 60 ? "bg-ok" : pct >= 40 ? "bg-warn" : "bg-muted-foreground";
   return (
     <span className={cn("inline-flex items-center gap-2 text-sm text-muted-foreground tabular-nums", className)}>
-      <span className="sr-only">Уверенность программы</span>
+      <span className="sr-only">Уверенность</span>
       <span className="h-1 w-14 overflow-hidden rounded-full bg-muted">
         <span className={cn("block h-full rounded-full", color)} style={{ width: `${pct}%` }} />
       </span>
@@ -132,8 +150,8 @@ export function PageHeader({ title, sub, children }: { title: string; sub?: stri
   return (
     <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
       <div className="min-w-0 flex-auto sm:flex-1">
-        <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{title}</h1>
-        {sub && <p className="mt-2 max-w-prose text-muted-foreground">{sub}</p>}
+        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+        {sub && <p className="mt-1.5 max-w-prose text-sm text-muted-foreground wrap-anywhere">{sub}</p>}
       </div>
       {children && <div className="flex flex-wrap items-center gap-2">{children}</div>}
     </div>
